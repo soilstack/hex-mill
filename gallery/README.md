@@ -507,13 +507,13 @@ Fewer labels means far fewer pen lifts.
 
 ### Label cut hexes
 
-Off by default. Half-hexes at the top number as row 0.
+Off by default. Half-hexes at the top number as row 0. A label that would fall outside a cut hex moves into the part that is drawn.
 
 <img src="label-partials.svg" alt="Label cut hexes" width="480">
 
 7 × 5, 38 hexes, 208 strokes, 3.16 m pen down
 
-`{"lattice":{"cutRagged":true},"labels":{"labelPartials":true,"distance":0}}`
+`{"lattice":{"cutRagged":true},"labels":{"labelPartials":true}}`
 
 ### No labels
 

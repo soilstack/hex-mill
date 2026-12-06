@@ -97,7 +97,7 @@ export const GROUPS = [
       { name: 'origin-bottom-right', title: 'Origin bottom right', note: 'Both axes are reversed.', params: { labels: { origin: 'lr' } } },
       { name: 'start-step', title: 'Start and step', note: 'Columns count 10, 12, 14. Rows count 5, 10, 15.', params: { labels: { start: { col: 10, row: 5 }, step: { col: 2, row: 5 } } } },
       { name: 'every-second', title: 'Every second hex', note: 'Fewer labels means far fewer pen lifts.', params: { labels: { every: 2 } } },
-      { name: 'label-partials', title: 'Label cut hexes', note: 'Off by default. Half-hexes at the top number as row 0.', params: { lattice: { cutRagged: true }, labels: { labelPartials: true, distance: 0 } } },
+      { name: 'label-partials', title: 'Label cut hexes', note: 'Off by default. Half-hexes at the top number as row 0. A label that would fall outside a cut hex moves into the part that is drawn.', params: { lattice: { cutRagged: true }, labels: { labelPartials: true } } },
       { name: 'no-labels', title: 'No labels', note: 'Labels switched off.', params: { labels: { enabled: false } } },
     ],
   },

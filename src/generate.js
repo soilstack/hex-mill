@@ -256,10 +256,27 @@ export function generate(input = {}, { fonts = {} } = {}) {
       const sin = Math.sin(rotation);
       const missing = new Set();
       let overflowing = 0;
-      const fitsHex = (x, y) => {
-        const along = Math.abs(pointy ? y : x);
-        const across = Math.abs(pointy ? x : y);
-        return across <= apothem + 1e-6 && SQRT3 * along + across <= 2 * apothem + 1e-6;
+      // The gap a label normally keeps from the edge of its hex.
+      const gap = 0.09 * f;
+      // The cut map edges, in mm. `index` is the lattice axis, `axis` the page axis,
+      // and `sign` is +1 for a lower bound or -1 for an upper one.
+      const cuts = [['x0', 0, 1], ['x1', 0, -1], ['y0', 1, 1], ['y1', 1, -1]]
+        .filter(([side]) => Number.isFinite(clip[side]))
+        .map(([side, index, sign]) => {
+          const axis = index === 0 ? (pointy ? 1 : 0) : (pointy ? 0 : 1);
+          const corner = index === 0 ? [clip[side], rect.y0] : [rect.x0, clip[side]];
+          return { lattice: clip[side], index, axis, sign, mm: toMm(corner)[axis] };
+        });
+      // Whether every point is inside a convex polygon, in either winding.
+      const insidePolygon = (polygon, points) => {
+        const turn = Math.sign(polygon.reduce((sum, [x0, y0], i) => {
+          const [x1, y1] = polygon[(i + 1) % polygon.length];
+          return sum + x0 * y1 - x1 * y0;
+        }, 0)) || 1;
+        return points.every(([x, y]) => polygon.every(([ax, ay], i) => {
+          const [bx, by] = polygon[(i + 1) % polygon.length];
+          return turn * ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) >= -1e-6;
+        }));
       };
       for (const cell of eligible) {
         if (!isLabelled(cell.hex, labelConfig, g)) continue;
@@ -267,16 +284,39 @@ export function generate(input = {}, { fonts = {} } = {}) {
         const laid = layoutText(text, font, labelSize, labelConfig.anchor);
         laid.missing.forEach((char) => missing.add(char));
         if (!laid.subpaths.length) continue;
-        const local = (x, y) => [x * cos - y * sin + dx, x * sin + y * cos + dy];
-        const { box } = laid;
-        const inside = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]]
-          .every(([x, y]) => fitsHex(...local(x, y)));
-        if (!inside) overflowing++;
         const [cx, cy] = toMm([cell.hex.cx, cell.hex.cy]);
-        const subpaths = mapPoints(laid.subpaths, (x, y) => {
-          const [lx, ly] = local(x, y);
-          return [lx + cx, ly + cy];
-        });
+        const visible = cell.polygon.map(toMm);
+        const { box } = laid;
+        const boxCorners = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]];
+        const place = ([ox, oy]) => (x, y) => [x * cos - y * sin + ox + cx, x * sin + y * cos + oy + cy];
+        const fits = (shift) => insidePolygon(visible, boxCorners.map(([x, y]) => place(shift)(x, y)));
+        let chosen = [dx, dy];
+        if (!cell.whole && !fits(chosen)) {
+          // A cut hex: move the label in from the cut edges, keeping a gap from them.
+          // With `snap`, it is also moved out towards them, where a cut hex is widest.
+          const moveIn = (start, margin, snap = false) => {
+            const placed = boxCorners.map(([x, y]) => place(start)(x, y));
+            const moved = [...start];
+            for (const cut of cuts) {
+              if (!cell.polygon.some((pt) => Math.abs(pt[cut.index] - cut.lattice) < 1e-9)) continue;
+              const ends = placed.map((pt) => pt[cut.axis]);
+              const room = cut.sign > 0 ? Math.min(...ends) - cut.mm : cut.mm - Math.max(...ends);
+              if (snap || room < margin) moved[cut.axis] += cut.sign * (margin - room);
+            }
+            return moved;
+          };
+          // Failing that, start from the middle of what is left of the hex.
+          const mid = visible.reduce(([sx, sy], [x, y]) => [sx + x / visible.length, sy + y / visible.length], [0, 0]);
+          const [bx, by] = place([0, 0])((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2);
+          const centred = [mid[0] - bx, mid[1] - by];
+          const tries = [
+            moveIn(chosen, gap), moveIn(centred, gap),
+            moveIn(centred, gap, true), moveIn(centred, gap / 2, true), moveIn(centred, 0, true), centred,
+          ];
+          chosen = tries.find(fits) ?? centred;
+        }
+        if (!fits(chosen)) overflowing++;
+        const subpaths = mapPoints(laid.subpaths, place(chosen));
         labelPaths.push(makePath(subpaths, { id: `label-q${cell.hex.q}-r${cell.hex.r}`, label: text }));
       }
       if (missing.size) warnings.push(`Font lacks: ${[...missing].join(' ')}`);

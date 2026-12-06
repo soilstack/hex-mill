@@ -197,6 +197,38 @@ test('default labels fit inside the hex in both orientations, with and without i
   }
 });
 
+test('labels on cut hexes stay inside the part that is drawn', () => {
+  const cutOptions = [{ cutRagged: true }, { cutEnds: true }, { cutRagged: true, cutEnds: true }];
+  for (const layout of ['odd-q', 'even-q', 'odd-r', 'even-r']) {
+    for (const cuts of cutOptions) {
+      for (const inset of [0, 1]) {
+        for (const closePartials of [true, false]) {
+          for (const labels of [{ labelPartials: true, preset: '18xx' }, { labelPartials: true, distance: 0 }]) {
+            const scene = generate({
+              lattice: { layout, solve: 'size', columns: 7, rows: 6, ...cuts, closePartials },
+              render: { inset },
+              labels,
+              decorators: { guides: false },
+            }, { fonts });
+            const where = `${layout} ${JSON.stringify(cuts)} inset ${inset} closed ${closePartials} ${JSON.stringify(labels)}`;
+            assert.ok(!scene.warnings.some((w) => w.includes('past their hex')), `${where}: ${scene.warnings}`);
+            const hexes = new Map(scene.layers.find((l) => l.name === '1 Hexes').paths.map((p) => [p.id, p]));
+            for (const label of scene.layers.find((l) => l.name === '2 Labels').paths) {
+              const hex = hexes.get(label.id.replace('label-', 'hex-'));
+              const xs = hex.polylines.flat().map(([x]) => x);
+              const ys = hex.polylines.flat().map(([, y]) => y);
+              for (const [x, y] of label.polylines.flat()) {
+                assert.ok(x >= Math.min(...xs) - 1e-6 && x <= Math.max(...xs) + 1e-6, `${where} ${label.id} x`);
+                assert.ok(y >= Math.min(...ys) - 1e-6 && y <= Math.max(...ys) + 1e-6, `${where} ${label.id} y`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
 test('path data parsing handles relative commands and exponents', () => {
   const [sub] = parsePathData('m 1 2 l 3 4 h 1 v 1e0 z');
   assert.deepEqual(sub, [['M', 1, 2], ['L', 4, 6], ['L', 5, 6], ['L', 5, 7], ['Z']]);
